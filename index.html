@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMAN 1 PURWANIDA - Absensi Online</title>
+    <!-- Memuat Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Memuat jsPDF dan SheetJS (XLSX) untuk Export Laporan -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .main-container {
+            min-height: 100vh;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app" class="main-container flex flex-col items-center p-4 sm:p-8">
+        <!-- Header Utama (Nama Sekolah dan Logo) -->
+        <header id="main-header" class="w-full max-w-5xl mb-8 flex flex-col sm:flex-row items-center justify-between p-4 bg-white rounded-xl shadow-lg">
+            <div class="flex items-center space-x-3">
+                <!-- Placeholder Logo Sekolah (Gunakan SVG atau Gambar Asli jika ada) -->
+                <svg class="w-10 h-10 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.433 9.332 5 7.8 5c-1.563 0-3.053.433-4.192 1.253V13c1.139-.82 2.629-1.253 4.192-1.253 1.563 0 3.053.433 4.192 1.253m0-13C13.168 5.433 14.668 5 16.2 5c1.563 0 3.053.433 4.192 1.253V13c-1.139-.82-2.629-1.253-4.192-1.253C14.668 11.747 13.168 12.18 12 13.007m-4.192 7.747a8.9 8.9 0 01-1.22-3.328m8.455 3.328c.995 0 1.95-.27 2.8-.78m-4.192-13.754a10 10 0 00-4.192 1.253v1.253m8.384 0V6.253a10 10 0 00-4.192-1.253M12 17.5V22"/>
+                </svg>
+                <h1 class="text-2xl font-bold text-gray-800">SMAN 1 PURWANIDA</h1>
+            </div>
+            <button id="logout-button" onclick="logout()" class="hidden mt-2 sm:mt-0 px-4 py-2 bg-red-500 text-white font-semibold rounded-lg hover:bg-red-600 transition duration-150">
+                Logout
+            </button>
+        </header>
+
+        <!-- Area Konten Utama (Login / Dashboard) -->
+        <main id="main-content" class="w-full max-w-5xl">
+            <!-- Konten akan dirender di sini oleh JavaScript -->
+        </main>
+    </div>
+
+    <script>
+        // =================================================================================================
+        // Bagian 1: Konfigurasi, Data In-Memory/Local Storage, dan Utilities
+        // =================================================================================================
+
+        // Data awal untuk simulasi database (disimpan di LocalStorage)
+        let globalData = {
+            users: [
+                // Password default: admin123 (hash: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918)
+                // Password default: wali123 (hash: 60a76a5951d723708ed44e1e07b8b21c431d1c322b7d5268c78b408801d0a5e7)
+                // Password default: siswa123 (hash: 0a69466e85579768a41703cc220790e8d0865239a2d3e5e40632d0b5e396696b)
+                { id: 'u001', username: 'admin', password_hash: '8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918', role: 'admin', nama: 'Admin Super', kelas: null },
+                { id: 'u002', username: 'wali', password_hash: '60a76a5951d723708ed44e1e07b8b21c431d1c322b7d5268c78b408801d0a5e7', role: 'wali_kelas', nama: 'Bu Reni (Wali X-A)', kelas: 'X-A' },
+                { id: 'u003', username: 'siswa', password_hash: '0a69466e85579768a41703cc220790e8d0865239a2d3e5e40632d0b5e396696b', role: 'siswa', nama: 'Adi Wijaya', kelas: 'X-A' },
+                { id: 'u004', username: 'budi', password_hash: '0a69466e85579768a41703cc220790e8d0865239a2d3e5e40632d0b5e396696b', role: 'siswa', nama: 'Budi Santoso', kelas: 'X-A' },
+                { id: 'u005', username: 'caca', password_hash: '0a69466e85579768a41703cc220790e8d0865239a2d3e5e40632d0b5e396696b', role: 'siswa', nama: 'Caca Amelia', kelas: 'X-B' },
+            ],
+            attendance: []
+        };
+
+        /**
+         * Memuat data dari Local Storage atau menggunakan data default.
+         * Data akan disimpan sebagai string JSON.
+         */
+        function loadData() {
+            const storedData = localStorage.getItem('absensiData');
+            if (storedData) {
+                globalData = JSON.parse(storedData);
+            } else {
+                // Inisialisasi hash untuk user default jika belum ada
+                hashPassword('admin123').then(hash => globalData.users[0].password_hash = hash);
+                hashPassword('wali123').then(hash => globalData.users[1].password_hash = hash);
+                hashPassword('siswa123').then(hash => globalData.users[2].password_hash = hash);
+                // Simpan data default untuk pertama kali
+                saveData();
+            }
+        }
+
+        /**
+         * Menyimpan data global ke Local Storage.
+         */
+        function saveData() {
+            localStorage.setItem('absensiData', JSON.stringify(globalData));
+        }
+
+        /**
+         * Pembuatan ID unik sederhana (untuk simulasi).
+         */
+        function generateId() {
+            return 'id-' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+        }
+
+        // --- Hashing dan JWT Simulasi ---
+
+        /**
+         * Menggunakan Web Crypto API untuk hashing (pengganti Bcrypt sederhana).
+         * @param {string} password - Password yang akan di-hash.
+         * @returns {Promise<string>} Hash password dalam bentuk hex string.
+         */
+        async function hashPassword(password) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(password);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            return hashHex;
+        }
+
+        /**
+         * Verifikasi hash password (pengganti Bcrypt sederhana).
+         * @param {string} password - Password yang dimasukkan.
+         * @param {string} storedHash - Hash yang tersimpan.
+         * @returns {Promise<boolean>} Hasil perbandingan.
+         */
+        async function verifyPassword(password, storedHash) {
+            const newHash = await hashPassword(password);
+            return newHash === storedHash;
+        }
+
+        /**
+         * Membuat token JWT simulasi.
+         * @param {object} payload - Data user untuk token.
+         * @returns {string} Token Base64.
+         */
+        function generateJWT(payload) {
+            const header = { alg: 'HS256', typ: 'JWT' };
+            const encodedHeader = btoa(JSON.stringify(header));
+            const encodedPayload = btoa(JSON.stringify(payload));
+            return `${encodedHeader}.${encodedPayload}.signature_simulasi`; // Signature diabaikan untuk kesederhanaan
+        }
+
+        /**
+         * Membaca payload dari token JWT simulasi.
+         * @param {string} token - Token JWT.
+         * @returns {object|null} Payload token.
+         */
+        function decodeJWT(token) {
+            if (!token) return null;
+            try {
+                const parts = token.split('.');
+                const payload = parts[1];
+                return JSON.parse(atob(payload));
+            } catch (e) {
+                return null;
+            }
+        }
+
+        /**
+         * Mendapatkan data user yang sedang login dari Session Storage.
+         * @returns {object|null} Objek user atau null.
+         */
+        function getCurrentUser() {
+            const token = sessionStorage.getItem('authToken');
+            const payload = decodeJWT(token);
+            if (payload && payload.userId) {
+                return globalData.users.find(u => u.id === payload.userId);
+            }
+            return null;
+        }
+
+        // =================================================================================================
+        // Bagian 2: Autentikasi dan Routing
+        // =================================================================================================
+
+        /**
+         * Menangani proses login.
+         * @param {Event} e - Event form submit.
+         */
+        async function login(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const messageEl = document.getElementById('login-message');
+
+            const user = globalData.users.find(u => u.username === username);
+
+            if (user) {
+                const isValid = await verifyPassword(password, user.password_hash);
+                if (isValid) {
+                    const payload = { userId: user.id, role: user.role, exp: Date.now() + (3600 * 1000) }; // Exp 1 jam
+                    const token = generateJWT(payload);
+                    sessionStorage.setItem('authToken', token);
+                    messageEl.innerHTML = '';
+                    renderPage();
+                    return;
+                }
+            }
+            messageEl.className = 'mt-3 text-sm font-medium text-red-500';
+            messageEl.textContent = 'Username atau password salah.';
+        }
+
+        /**
+         * Menangani proses logout.
+         */
+        function logout() {
+            sessionStorage.removeItem('authToken');
+            renderPage();
+        }
+
+        /**
+         * Router sederhana berdasarkan status login.
+         */
+        function renderPage() {
+            const user = getCurrentUser();
+            const content = document.getElementById('main-content');
+            const logoutBtn = document.getElementById('logout-button');
+            const header = document.getElementById('main-header');
+
+            if (user) {
+                // User terautentikasi, tampilkan dashboard
+                logoutBtn.classList.remove('hidden');
+                header.className = "w-full max-w-5xl mb-8 flex flex-col sm:flex-row items-center justify-between p-4 bg-white rounded-xl shadow-lg border-b-4 border-indigo-500";
+                renderDashboard(user);
+            } else {
+                // User tidak terautentikasi, tampilkan login
+                logoutBtn.classList.add('hidden');
+                header.className = "w-full max-w-5xl mb-8 flex flex-col sm:flex-row items-center justify-between p-4 bg-white rounded-xl shadow-lg";
+                content.innerHTML = renderLoginPage();
+                document.getElementById('login-form').addEventListener('submit', login);
+            }
+        }
+
+        // =================================================================================================
+        // Bagian 3: Rendering Halaman (HTML Templates)
+        // =================================================================================================
+
+        /**
+         * Template Halaman Login.
+         */
+        function renderLoginPage() {
+            return `
+                <div class="flex justify-center items-center">
+                    <div class="w-full max-w-md p-8 bg-white rounded-xl card-shadow">
+                        <h2 class="text-3xl font-extrabold text-gray-900 text-center mb-6">Login Sistem Absensi</h2>
+                        <form id="login-form" class="space-y-4">
+                            <div class="relative">
+                                <label for="username" class="text-sm font-medium text-gray-700">Username</label>
+                                <input id="username" type="text" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="siswa / wali / admin">
+                            </div>
+                            <div class="relative">
+                                <label for="password" class="text-sm font-medium text-gray-700">Password</label>
+                                <input id="password" type="password" required class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="***">
+                            </div>
+                            <button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-lg text-lg font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150">
+                                Masuk
+                            </button>
+                            <div id="login-message" class="text-center"></div>
+                        </form>
+                        <p class="mt-6 text-sm text-gray-500 text-center">
+                            Akses Demo: Siswa (siswa/siswa123), Wali Kelas (wali/wali123), Admin (admin/admin123)
+                        </p>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Menentukan dashboard mana yang akan dirender.
+         * @param {object} user - Objek user yang sedang login.
+         */
+        function renderDashboard(user) {
+            const content = document.getElementById('main-content');
+            let dashboardHtml = `
+                <div class="p-6 bg-white rounded-xl card-shadow mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">Dashboard</h2>
+                    <p class="text-lg text-indigo-600 mt-1">Selamat datang, ${user.nama} (${user.role.toUpperCase().replace('_', ' ')}).</p>
+                </div>
+                <div id="role-dashboard">
+                    <!-- Konten spesifik role akan dimasukkan di sini -->
+                </div>
+            `;
+            content.innerHTML = dashboardHtml;
+
+            const roleDashboardEl = document.getElementById('role-dashboard');
+            if (user.role === 'siswa') {
+                roleDashboardEl.innerHTML = renderStudentDashboard(user);
+            } else if (user.role === 'wali_kelas') {
+                roleDashboardEl.innerHTML = renderWaliKelasDashboard(user);
+                setupWaliKelasListeners(user);
+            } else if (user.role === 'admin') {
+                roleDashboardEl.innerHTML = renderAdminDashboard(user);
+                setupAdminListeners();
+                renderAdminUsersTable(); // Tampilkan tabel user secara default
+            }
+        }
+
+        // =================================================================================================
+        // Bagian 4: Dashboard Siswa
+        // =================================================================================================
+
+        /**
+         * Template Dashboard Siswa.
+         */
+        function renderStudentDashboard(user) {
+            const today = new Date().toISOString().split('T')[0];
+            const checkInToday = globalData.attendance.find(a => a.siswa_id === user.id && a.tanggal === today);
+
+            return `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Kolom Check-in -->
+                    <div class="md:col-span-1 p-6 bg-white rounded-xl card-shadow border-t-4 border-indigo-500">
+                        <h3 class="text-2xl font-semibold mb-4 text-gray-700">Check-in Harian</h3>
+                        <p class="text-gray-600 mb-4">Kelas Anda: <span class="font-bold text-indigo-600">${user.kelas}</span></p>
+
+                        ${checkInToday ? `
+                            <div class="p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg text-center">
+                                Anda sudah check-in hari ini (${checkInToday.status}) pada pukul ${checkInToday.waktu_check_in}.
+                            </div>
+                        ` : `
+                            <button onclick="showCheckInModal('${user.id}')" class="w-full py-3 bg-indigo-600 text-white font-semibold text-lg rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                                CHECK-IN SEKARANG
+                            </button>
+                            <p class="text-sm text-gray-500 mt-2 text-center">Pencatatan tanggal, waktu, dan lokasi (opsional) otomatis.</p>
+                        `}
+                    </div>
+
+                    <!-- Kolom Riwayat Presensi -->
+                    <div class="md:col-span-2 p-6 bg-white rounded-xl card-shadow">
+                        <h3 class="text-2xl font-semibold mb-4 text-gray-700">Riwayat Presensi Anda</h3>
+                        ${renderStudentHistory(user.id)}
+                    </div>
+                </div>
+                <!-- Modal untuk Check-in -->
+                ${renderCheckInModal()}
+            `;
+        }
+
+        /**
+         * Merender riwayat presensi siswa.
+         */
+        function renderStudentHistory(userId) {
+            const history = globalData.attendance
+                .filter(a => a.siswa_id === userId)
+                .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))
+                .slice(0, 7); // Hanya tampilkan 7 hari terakhir
+
+            if (history.length === 0) {
+                return `<p class="text-gray-500">Belum ada riwayat presensi yang tercatat.</p>`;
+            }
+
+            return `
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tanggal</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Waktu</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${history.map(a => `
+                                <tr>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${a.tanggal}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${a.waktu_check_in}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(a.status)}">
+                                            ${a.status}
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-normal text-sm text-gray-500">${a.alasan || (a.lokasi ? `(${a.lokasi})` : '-')}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        /**
+         * Menampilkan modal check-in.
+         */
+        function showCheckInModal(userId) {
+            document.getElementById('checkin-modal').classList.remove('hidden');
+            document.getElementById('checkin-form-siswa').onsubmit = (e) => handleCheckIn(e, userId);
+            // Atur default status Hadir
+            document.getElementById('checkin-status').value = 'Hadir';
+            toggleAlasanField();
+        }
+
+        /**
+         * Menyembunyikan modal check-in.
+         */
+        function hideCheckInModal() {
+            document.getElementById('checkin-modal').classList.add('hidden');
+        }
+
+        /**
+         * Mengaktifkan/menonaktifkan kolom alasan.
+         */
+        function toggleAlasanField() {
+            const status = document.getElementById('checkin-status').value;
+            const alasanField = document.getElementById('alasan-group');
+            if (status === 'Sakit' || status === 'Izin') {
+                alasanField.classList.remove('hidden');
+                document.getElementById('checkin-alasan').required = true;
+            } else {
+                alasanField.classList.add('hidden');
+                document.getElementById('checkin-alasan').required = false;
+            }
+        }
+
+        /**
+         * Template Modal Check-in.
+         */
+        function renderCheckInModal() {
+            return `
+                <div id="checkin-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50">
+                    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+                        <div class="mt-3 text-center">
+                            <h3 class="text-lg leading-6 font-medium text-gray-900">Check-in Presensi</h3>
+                            <form id="checkin-form-siswa" class="mt-4 text-left space-y-4">
+                                <div>
+                                    <label for="checkin-status" class="block text-sm font-medium text-gray-700">Status Kehadiran</label>
+                                    <select id="checkin-status" onchange="toggleAlasanField()" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                                        <option value="Hadir">Hadir</option>
+                                        <option value="Izin">Izin</option>
+                                        <option value="Sakit">Sakit</option>
+                                    </select>
+                                </div>
+                                <div id="alasan-group" class="hidden">
+                                    <label for="checkin-alasan" class="block text-sm font-medium text-gray-700">Alasan (Wajib diisi)</label>
+                                    <textarea id="checkin-alasan" rows="3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" placeholder="Masukkan alasan Izin/Sakit"></textarea>
+                                </div>
+                                <p id="checkin-gps-status" class="text-sm text-gray-500">Mencari lokasi GPS...</p>
+                                <div class="items-center px-4 py-3">
+                                    <button type="submit" class="w-full px-4 py-2 bg-green-500 text-white font-medium text-sm rounded-md hover:bg-green-600 focus:outline-none transition">
+                                        Simpan Presensi
+                                    </button>
+                                    <button type="button" onclick="hideCheckInModal()" class="w-full mt-2 px-4 py-2 bg-gray-200 text-gray-700 font-medium text-sm rounded-md hover:bg-gray-300 focus:outline-none transition">
+                                        Batal
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Menangani proses Check-in Siswa.
+         */
+        function handleCheckIn(e, userId) {
+            e.preventDefault();
+            const status = document.getElementById('checkin-status').value;
+            const alasan = document.getElementById('checkin-alasan').value;
+            const today = new Date();
+            const dateStr = today.toISOString().split('T')[0];
+            const timeStr = today.toTimeString().split(' ')[0].substring(0, 5);
+            const gpsStatus = document.getElementById('checkin-gps-status').dataset.location || 'Lokasi tidak tersedia';
+
+            const newAttendance = {
+                id: generateId(),
+                siswa_id: userId,
+                tanggal: dateStr,
+                waktu_check_in: timeStr,
+                status: status,
+                alasan: alasan || (status === 'Hadir' ? '' : 'Tidak ada keterangan'),
+                lokasi: gpsStatus,
+                diubah_oleh: null
+            };
+
+            globalData.attendance.push(newAttendance);
+            saveData();
+            hideCheckInModal();
+            renderPage(); // Refresh dashboard siswa
+        }
+
+        // =================================================================================================
+        // Bagian 5: Dashboard Wali Kelas
+        // =================================================================================================
+
+        /**
+         * Template Dashboard Wali Kelas.
+         */
+        function renderWaliKelasDashboard(user) {
+            const classStudents = globalData.users.filter(u => u.role === 'siswa' && u.kelas === user.kelas);
+            const today = new Date().toISOString().split('T')[0];
+
+            return `
+                <div class="p-6 bg-white rounded-xl card-shadow border-t-4 border-emerald-500">
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-700">Rekap Presensi Kelas ${user.kelas}</h3>
+                    <div class="flex flex-wrap items-end gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
+                        <div class="flex-1 min-w-[150px]">
+                            <label for="filter-date" class="block text-sm font-medium text-gray-700">Tanggal</label>
+                            <input type="date" id="filter-date" value="${today}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                        </div>
+                        <div class="flex-1 min-w-[150px]">
+                            <label for="filter-student" class="block text-sm font-medium text-gray-700">Filter Siswa</label>
+                            <select id="filter-student" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                <option value="">Semua Siswa</option>
+                                ${classStudents.map(s => `<option value="${s.id}">${s.nama}</option>`).join('')}
+                            </select>
+                        </div>
+                        <button onclick="renderWaliKelasTable(getCurrentUser())" class="flex-shrink-0 px-4 py-2 bg-indigo-500 text-white font-medium rounded-lg hover:bg-indigo-600 transition duration-150 shadow-md">
+                            Filter
+                        </button>
+                        <button onclick="exportWaliKelasReport('pdf')" class="flex-shrink-0 px-4 py-2 bg-red-500 text-white font-medium rounded-lg hover:bg-red-600 transition duration-150 shadow-md">
+                            Export PDF
+                        </button>
+                        <button onclick="exportWaliKelasReport('csv')" class="flex-shrink-0 px-4 py-2 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 transition duration-150 shadow-md">
+                            Export CSV
+                        </button>
+                    </div>
+
+                    <div id="wali-kelas-table-container">
+                        ${renderWaliKelasTable(user)}
+                    </div>
+                </div>
+                <!-- Modal Edit Presensi -->
+                ${renderEditAttendanceModal()}
+            `;
+        }
+
+        /**
+         * Merender tabel presensi Wali Kelas.
+         */
+        function renderWaliKelasTable(user) {
+            const classStudents = globalData.users.filter(u => u.role === 'siswa' && u.kelas === user.kelas);
+            const filterDate = document.getElementById('filter-date')?.value || new Date().toISOString().split('T')[0];
+            const filterStudentId = document.getElementById('filter-student')?.value || '';
+
+            let filteredAttendance = globalData.attendance
+                .filter(a => classStudents.some(s => s.id === a.siswa_id))
+                .filter(a => a.tanggal === filterDate);
+
+            if (filterStudentId) {
+                filteredAttendance = filteredAttendance.filter(a => a.siswa_id === filterStudentId);
+            }
+
+            const attendanceMap = new Map();
+            filteredAttendance.forEach(a => attendanceMap.set(a.siswa_id, a));
+
+            const tableData = classStudents.map(student => {
+                const a = attendanceMap.get(student.id);
+                return {
+                    siswa: student.nama,
+                    status: a ? a.status : 'Alfa',
+                    waktu: a ? a.waktu_check_in : '-',
+                    keterangan: a ? (a.alasan || a.lokasi || '-') : 'Tidak Hadir tanpa keterangan',
+                    attendanceId: a ? a.id : null,
+                    siswaId: student.id,
+                    tanggal: filterDate
+                };
+            }).filter(item => !filterStudentId || item.siswaId === filterStudentId);
+
+            document.getElementById('wali-kelas-table-container').innerHTML = `
+                <div class="overflow-x-auto rounded-lg border">
+                    <table id="attendance-report-table" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Siswa</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Waktu</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Keterangan</th>
+                                <th class="px-6 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${tableData.map(item => `
+                                <tr>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.siswa}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(item.status)}">
+                                            ${item.status}
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${item.waktu}</td>
+                                    <td class="px-6 py-4 whitespace-normal text-sm text-gray-500">${item.keterangan}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center text-sm font-medium">
+                                        <button onclick="showEditAttendanceModal('${item.siswaId}', '${item.tanggal}', '${item.attendanceId || ''}')" class="text-indigo-600 hover:text-indigo-900 transition duration-150">
+                                            Edit
+                                        </button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        /**
+         * Setup event listeners untuk dashboard Wali Kelas.
+         */
+        function setupWaliKelasListeners(user) {
+            document.getElementById('filter-date')?.addEventListener('change', () => renderWaliKelasTable(user));
+            document.getElementById('filter-student')?.addEventListener('change', () => renderWaliKelasTable(user));
+        }
+
+        /**
+         * Template Modal Edit Presensi.
+         */
+        function renderEditAttendanceModal() {
+            return `
+                <div id="edit-attendance-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50">
+                    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+                        <div class="mt-3 text-center">
+                            <h3 class="text-lg leading-6 font-medium text-gray-900">Edit Presensi</h3>
+                            <p id="edit-siswa-name" class="text-sm text-gray-500 mb-4"></p>
+                            <form id="edit-attendance-form" class="mt-4 text-left space-y-4">
+                                <input type="hidden" id="edit-attendance-id">
+                                <input type="hidden" id="edit-siswa-id">
+                                <input type="hidden" id="edit-tanggal">
+                                <div>
+                                    <label for="edit-status" class="block text-sm font-medium text-gray-700">Status Kehadiran</label>
+                                    <select id="edit-status" onchange="toggleEditAlasanField()" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                                        <option value="Hadir">Hadir</option>
+                                        <option value="Izin">Izin</option>
+                                        <option value="Sakit">Sakit</option>
+                                        <option value="Alfa">Alfa</option>
+                                    </select>
+                                </div>
+                                <div id="edit-alasan-group">
+                                    <label for="edit-alasan" class="block text-sm font-medium text-gray-700">Keterangan</label>
+                                    <textarea id="edit-alasan" rows="3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"></textarea>
+                                </div>
+                                <div class="items-center px-4 py-3">
+                                    <button type="submit" class="w-full px-4 py-2 bg-indigo-500 text-white font-medium text-sm rounded-md hover:bg-indigo-600 focus:outline-none transition">
+                                        Simpan Koreksi
+                                    </button>
+                                    <button type="button" onclick="hideEditAttendanceModal()" class="w-full mt-2 px-4 py-2 bg-gray-200 text-gray-700 font-medium text-sm rounded-md hover:bg-gray-300 focus:outline-none transition">
+                                        Batal
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Menampilkan modal edit presensi.
+         */
+        function showEditAttendanceModal(siswaId, tanggal, attendanceId) {
+            const user = getCurrentUser();
+            const siswa = globalData.users.find(u => u.id === siswaId);
+            const attendance = globalData.attendance.find(a => a.id === attendanceId);
+
+            document.getElementById('edit-siswa-name').textContent = `${siswa.nama} - ${tanggal}`;
+            document.getElementById('edit-attendance-id').value = attendanceId;
+            document.getElementById('edit-siswa-id').value = siswaId;
+            document.getElementById('edit-tanggal').value = tanggal;
+
+            if (attendance) {
+                document.getElementById('edit-status').value = attendance.status;
+                document.getElementById('edit-alasan').value = attendance.alasan || attendance.lokasi || '';
+            } else {
+                // Untuk status Alfa/Belum Check-in
+                document.getElementById('edit-status').value = 'Alfa';
+                document.getElementById('edit-alasan').value = 'Koreksi oleh Wali Kelas';
+            }
+
+            document.getElementById('edit-attendance-form').onsubmit = (e) => handleEditAttendance(e, user);
+            document.getElementById('edit-attendance-modal').classList.remove('hidden');
+        }
+
+        /**
+         * Menyembunyikan modal edit presensi.
+         */
+        function hideEditAttendanceModal() {
+            document.getElementById('edit-attendance-modal').classList.add('hidden');
+        }
+
+        /**
+         * Menangani proses Edit Presensi.
+         */
+        function handleEditAttendance(e, editorUser) {
+            e.preventDefault();
+
+            const attendanceId = document.getElementById('edit-attendance-id').value;
+            const siswaId = document.getElementById('edit-siswa-id').value;
+            const tanggal = document.getElementById('edit-tanggal').value;
+            const status = document.getElementById('edit-status').value;
+            const alasan = document.getElementById('edit-alasan').value;
+            const timeStr = new Date().toTimeString().split(' ')[0].substring(0, 5); // Waktu update
+
+            if (attendanceId) {
+                // UPDATE
+                const index = globalData.attendance.findIndex(a => a.id === attendanceId);
+                if (index !== -1) {
+                    globalData.attendance[index].status = status;
+                    globalData.attendance[index].alasan = alasan;
+                    globalData.attendance[index].diubah_oleh = editorUser.id;
+                    if (status !== 'Hadir') {
+                        globalData.attendance[index].waktu_check_in = timeStr; // Update waktu jika dikoreksi
+                    }
+                }
+            } else {
+                // CREATE (Koreksi dari Alfa)
+                const newCorrection = {
+                    id: generateId(),
+                    siswa_id: siswaId,
+                    tanggal: tanggal,
+                    waktu_check_in: timeStr,
+                    status: status,
+                    alasan: alasan,
+                    lokasi: 'Koreksi Wali Kelas/Admin',
+                    diubah_oleh: editorUser.id
+                };
+                globalData.attendance.push(newCorrection);
+            }
+
+            saveData();
+            hideEditAttendanceModal();
+            renderWaliKelasTable(editorUser); // Refresh tabel
+        }
+
+        /**
+         * Export Laporan Wali Kelas ke PDF atau CSV.
+         */
+        function exportWaliKelasReport(format) {
+            const table = document.getElementById('attendance-report-table');
+            const user = getCurrentUser();
+            const date = document.getElementById('filter-date')?.value || new Date().toISOString().split('T')[0];
+
+            if (!table) return;
+
+            const rows = Array.from(table.querySelectorAll('tbody tr'));
+            const data = rows.map(row => {
+                const cells = row.querySelectorAll('td');
+                return [
+                    cells[0].textContent.trim(), // Siswa
+                    cells[1].textContent.trim(), // Status
+                    cells[2].textContent.trim(), // Waktu
+                    cells[3].textContent.trim()  // Keterangan
+                ];
+            });
+
+            const headers = ['Siswa', 'Status', 'Waktu', 'Keterangan'];
+            const fileName = `Rekap_Absensi_${user.kelas}_${date}`;
+
+            if (format === 'csv') {
+                const csvContent = [headers.join(','), ...data.map(e => e.join(','))].join('\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.setAttribute("download", `${fileName}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } else if (format === 'pdf') {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                doc.setFontSize(18);
+                doc.text(`Rekap Absensi SMAN 1 PURWANIDA`, 14, 22);
+                doc.setFontSize(12);
+                doc.text(`Kelas: ${user.kelas}`, 14, 30);
+                doc.text(`Tanggal: ${date}`, 14, 37);
+
+                doc.autoTable({
+                    startY: 45,
+                    head: [headers],
+                    body: data,
+                    theme: 'grid',
+                    headStyles: { fillColor: [63, 81, 181] },
+                });
+                doc.save(`${fileName}.pdf`);
+            }
+        }
+
+        // =================================================================================================
+        // Bagian 6: Dashboard Admin (CRUD)
+        // =================================================================================================
+
+        /**
+         * Template Dashboard Admin.
+         */
+        function renderAdminDashboard(user) {
+            return `
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <!-- Navigasi Admin -->
+                    <div class="md:col-span-1 p-6 bg-white rounded-xl card-shadow border-t-4 border-yellow-500">
+                        <h3 class="text-xl font-semibold mb-4 text-gray-700">Menu Admin</h3>
+                        <ul class="space-y-3">
+                            <li>
+                                <button onclick="renderAdminSection('users')" class="w-full text-left py-2 px-3 rounded-lg bg-indigo-500 text-white hover:bg-indigo-600 transition duration-150">Kelola Pengguna (Siswa/Wali)</button>
+                            </li>
+                            <li>
+                                <button onclick="renderAdminSection('attendance')" class="w-full text-left py-2 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 transition duration-150">Rekap Global Absensi</button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Konten Admin -->
+                    <div class="md:col-span-3 p-6 bg-white rounded-xl card-shadow" id="admin-content-area">
+                        <!-- Konten CRUD/Global akan diisi di sini -->
+                    </div>
+                </div>
+                ${renderUserModal()}
+            `;
+        }
+
+        /**
+         * Mengubah konten area admin.
+         */
+        function renderAdminSection(section) {
+            const area = document.getElementById('admin-content-area');
+            if (section === 'users') {
+                area.innerHTML = `
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-700">Kelola Pengguna (Siswa & Wali Kelas)</h3>
+                    <button onclick="showUserModal()" class="mb-4 px-4 py-2 bg-green-500 text-white font-medium rounded-lg hover:bg-green-600 transition duration-150 shadow-md">
+                        + Tambah Pengguna Baru
+                    </button>
+                    <div id="admin-users-table-container"></div>
+                `;
+                renderAdminUsersTable();
+            } else if (section === 'attendance') {
+                area.innerHTML = `
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-700">Rekap Global Absensi Sekolah</h3>
+                    <p class="text-gray-600 mb-4">Total ${globalData.attendance.length} catatan presensi.</p>
+                    ${renderAdminGlobalAttendance()}
+                `;
+            }
+        }
+
+        /**
+         * Merender tabel user Admin.
+         */
+        function renderAdminUsersTable() {
+            const users = globalData.users.filter(u => u.role !== 'admin');
+            const container = document.getElementById('admin-users-table-container');
+
+            if (!container) return;
+
+            container.innerHTML = `
+                <div class="overflow-x-auto rounded-lg border">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Nama</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Username</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Role</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Kelas</th>
+                                <th class="px-6 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${users.map(u => `
+                                <tr>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${u.nama}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${u.username}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${u.role.toUpperCase().replace('_', ' ')}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${u.kelas || '-'}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-center text-sm font-medium space-x-2">
+                                        <button onclick="showUserModal('${u.id}')" class="text-indigo-600 hover:text-indigo-900">Edit</button>
+                                        <button onclick="deleteUser('${u.id}')" class="text-red-600 hover:text-red-900">Hapus</button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        /**
+         * Template Modal CRUD User.
+         */
+        function renderUserModal() {
+            return `
+                <div id="user-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50">
+                    <div class="relative top-10 mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+                        <div class="mt-3 text-center">
+                            <h3 id="user-modal-title" class="text-lg leading-6 font-medium text-gray-900">Tambah Pengguna Baru</h3>
+                            <form id="user-form" class="mt-4 text-left space-y-4">
+                                <input type="hidden" id="user-id">
+                                <div>
+                                    <label for="user-nama" class="block text-sm font-medium text-gray-700">Nama Lengkap</label>
+                                    <input type="text" id="user-nama" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="user-username" class="block text-sm font-medium text-gray-700">Username</label>
+                                    <input type="text" id="user-username" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="user-role" class="block text-sm font-medium text-gray-700">Role</label>
+                                    <select id="user-role" onchange="toggleKelasField()" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                        <option value="siswa">Siswa</option>
+                                        <option value="wali_kelas">Wali Kelas</option>
+                                    </select>
+                                </div>
+                                <div id="kelas-group">
+                                    <label for="user-kelas" class="block text-sm font-medium text-gray-700">Kelas yang Diampu/Ditempati</label>
+                                    <input type="text" id="user-kelas" placeholder="Contoh: X-A" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                </div>
+                                <div>
+                                    <label for="user-password" class="block text-sm font-medium text-gray-700">Password</label>
+                                    <input type="password" id="user-password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm" placeholder="Isi hanya jika membuat baru atau reset">
+                                </div>
+                                <div class="items-center px-4 py-3">
+                                    <button type="submit" class="w-full px-4 py-2 bg-indigo-500 text-white font-medium text-sm rounded-md hover:bg-indigo-600 focus:outline-none transition">
+                                        Simpan Pengguna
+                                    </button>
+                                    <button type="button" onclick="hideUserModal()" class="w-full mt-2 px-4 py-2 bg-gray-200 text-gray-700 font-medium text-sm rounded-md hover:bg-gray-300 focus:outline-none transition">
+                                        Batal
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Menampilkan modal user (Tambah/Edit).
+         */
+        function showUserModal(userId = null) {
+            const modal = document.getElementById('user-modal');
+            const form = document.getElementById('user-form');
+            document.getElementById('user-modal-title').textContent = userId ? 'Edit Pengguna' : 'Tambah Pengguna Baru';
+            document.getElementById('user-id').value = userId || '';
+            document.getElementById('user-password').required = !userId; // Wajib isi jika user baru
+
+            form.reset();
+            if (userId) {
+                const user = globalData.users.find(u => u.id === userId);
+                if (user) {
+                    document.getElementById('user-nama').value = user.nama;
+                    document.getElementById('user-username').value = user.username;
+                    document.getElementById('user-role').value = user.role;
+                    document.getElementById('user-kelas').value = user.kelas || '';
+                }
+            } else {
+                document.getElementById('user-role').value = 'siswa'; // Default
+            }
+
+            toggleKelasField();
+            form.onsubmit = handleUserSubmit;
+            modal.classList.remove('hidden');
+        }
+
+        /**
+         * Menyembunyikan modal user.
+         */
+        function hideUserModal() {
+            document.getElementById('user-modal').classList.add('hidden');
+        }
+
+        /**
+         * Mengaktifkan/menonaktifkan kolom kelas.
+         */
+        function toggleKelasField() {
+            const role = document.getElementById('user-role').value;
+            const kelasGroup = document.getElementById('kelas-group');
+            if (role === 'siswa' || role === 'wali_kelas') {
+                kelasGroup.classList.remove('hidden');
+            } else {
+                kelasGroup.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Menangani proses submit user (Create/Update).
+         */
+        async function handleUserSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('user-id').value;
+            const nama = document.getElementById('user-nama').value;
+            const username = document.getElementById('user-username').value;
+            const role = document.getElementById('user-role').value;
+            const kelas = document.getElementById('user-kelas').value;
+            const password = document.getElementById('user-password').value;
+
+            if (id) {
+                // UPDATE
+                const userIndex = globalData.users.findIndex(u => u.id === id);
+                if (userIndex !== -1) {
+                    globalData.users[userIndex].nama = nama;
+                    globalData.users[userIndex].username = username;
+                    globalData.users[userIndex].role = role;
+                    globalData.users[userIndex].kelas = kelas || null;
+
+                    if (password) {
+                        globalData.users[userIndex].password_hash = await hashPassword(password);
+                    }
+                }
+            } else {
+                // CREATE
+                if (!password) {
+                    alert('Password wajib diisi untuk pengguna baru.');
+                    return;
+                }
+                const newUser = {
+                    id: generateId(),
+                    nama,
+                    username,
+                    role,
+                    kelas: kelas || null,
+                    password_hash: await hashPassword(password)
+                };
+                globalData.users.push(newUser);
+            }
+
+            saveData();
+            hideUserModal();
+            renderAdminUsersTable();
+        }
+
+        /**
+         * Menghapus pengguna.
+         */
+        function deleteUser(userId) {
+            if (confirm('Anda yakin ingin menghapus pengguna ini?')) {
+                globalData.users = globalData.users.filter(u => u.id !== userId);
+                globalData.attendance = globalData.attendance.filter(a => a.siswa_id !== userId); // Hapus presensi terkait
+                saveData();
+                renderAdminUsersTable();
+            }
+        }
+
+        /**
+         * Merender rekap absensi global (contoh sederhana).
+         */
+        function renderAdminGlobalAttendance() {
+            const allAttendance = globalData.attendance;
+            
+            if (allAttendance.length === 0) {
+                return `<p class="text-gray-500">Belum ada data presensi yang tercatat di seluruh sekolah.</p>`;
+            }
+            
+            // Hitung ringkasan status
+            const summary = allAttendance.reduce((acc, curr) => {
+                acc[curr.status] = (acc[curr.status] || 0) + 1;
+                return acc;
+            }, {});
+
+            const latestRecords = allAttendance
+                .sort((a, b) => {
+                    if (a.tanggal !== b.tanggal) return new Date(b.tanggal) - new Date(a.tanggal);
+                    return b.waktu_check_in.localeCompare(a.waktu_check_in);
+                })
+                .slice(0, 10); // 10 catatan terakhir
+
+            return `
+                <div class="mb-6 p-4 bg-yellow-50 border border-yellow-300 rounded-lg">
+                    <h4 class="font-bold text-lg text-yellow-700">Ringkasan Global (Total Catatan: ${allAttendance.length})</h4>
+                    <div class="flex flex-wrap gap-4 mt-2">
+                        <span class="font-semibold text-green-700">Hadir: ${summary['Hadir'] || 0}</span>
+                        <span class="font-semibold text-blue-700">Izin: ${summary['Izin'] || 0}</span>
+                        <span class="font-semibold text-orange-700">Sakit: ${summary['Sakit'] || 0}</span>
+                        <span class="font-semibold text-red-700">Alfa: ${summary['Alfa'] || 0} (Perlu Koreksi)</span>
+                    </div>
+                </div>
+
+                <h4 class="text-xl font-semibold mb-3 text-gray-700">10 Catatan Presensi Terakhir</h4>
+                <div class="overflow-x-auto rounded-lg border">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Tanggal</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Siswa</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Kelas</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${latestRecords.map(a => {
+                                const student = globalData.users.find(u => u.id === a.siswa_id) || { nama: 'N/A', kelas: 'N/A' };
+                                return `
+                                    <tr>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${a.tanggal} - ${a.waktu_check_in}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${student.nama}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(a.status)}">
+                                                ${a.status}
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${student.kelas}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+
+        // =================================================================================================
+        // Bagian 7: Fungsi Tambahan dan Inisialisasi
+        // =================================================================================================
+
+        /**
+         * Mendapatkan warna Tailwind untuk status presensi.
+         */
+        function getStatusColor(status) {
+            switch (status) {
+                case 'Hadir': return 'bg-green-100 text-green-800';
+                case 'Izin': return 'bg-blue-100 text-blue-800';
+                case 'Sakit': return 'bg-orange-100 text-orange-800';
+                case 'Alfa':
+                default: return 'bg-red-100 text-red-800';
+            }
+        }
+
+        /**
+         * Mendapatkan lokasi GPS (opsional).
+         */
+        function getLocation() {
+            const gpsStatusEl = document.getElementById('checkin-gps-status');
+            if (!gpsStatusEl) return;
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude.toFixed(4);
+                        const lon = position.coords.longitude.toFixed(4);
+                        gpsStatusEl.textContent = `Lokasi (GPS) berhasil didapatkan: Lat ${lat}, Lon ${lon}`;
+                        gpsStatusEl.dataset.location = `Lat ${lat}, Lon ${lon}`;
+                        gpsStatusEl.classList.remove('text-gray-500');
+                        gpsStatusEl.classList.add('text-green-600');
+                    },
+                    (error) => {
+                        gpsStatusEl.textContent = `Lokasi (GPS) tidak tersedia: ${error.message}`;
+                        gpsStatusEl.dataset.location = 'Lokasi gagal didapatkan';
+                        gpsStatusEl.classList.remove('text-gray-500');
+                        gpsStatusEl.classList.add('text-red-600');
+                    },
+                    { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+                );
+            } else {
+                gpsStatusEl.textContent = 'Geolocation tidak didukung oleh browser ini.';
+                gpsStatusEl.dataset.location = 'Geolocation tidak didukung';
+                gpsStatusEl.classList.remove('text-gray-500');
+                gpsStatusEl.classList.add('text-red-600');
+            }
+        }
+
+
+        // Inisialisasi Aplikasi saat DOM siap
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            renderPage();
+
+            // Mendengarkan perubahan pada sessionStorage/localStorage (untuk menjaga konsistensi)
+            window.addEventListener('storage', () => {
+                loadData();
+                renderPage();
+            });
+
+            // Panggil fungsi GPS saat modal check-in dibuka
+            document.getElementById('checkin-modal').addEventListener('click', (e) => {
+                if (!document.getElementById('checkin-modal').classList.contains('hidden') && e.target === document.getElementById('checkin-modal')) {
+                    hideCheckInModal();
+                }
+            });
+
+            document.getElementById('edit-attendance-modal').addEventListener('click', (e) => {
+                if (!document.getElementById('edit-attendance-modal').classList.contains('hidden') && e.target === document.getElementById('edit-attendance-modal')) {
+                    hideEditAttendanceModal();
+                }
+            });
+
+            document.getElementById('user-modal').addEventListener('click', (e) => {
+                if (!document.getElementById('user-modal').classList.contains('hidden') && e.target === document.getElementById('user-modal')) {
+                    hideUserModal();
+                }
+            });
+
+            // Mulai cari lokasi GPS saat modal check-in dibuka (hanya sekali)
+            const checkInButton = document.querySelector('button[onclick^="showCheckInModal"]');
+            if(checkInButton) {
+                checkInButton.addEventListener('click', getLocation);
+            }
+        });
+
+    </script>
+</body>
+</html>
